@@ -83,6 +83,8 @@ def create_argument_parser(config=None):
     sensor_host_group.add_argument("--sensor-host-enabled", dest="sensor_host_enabled", action="store_true", help="开启 Windows SensorHost 外置硬件传感器采集")
     sensor_host_group.add_argument("--no-sensor-host", dest="sensor_host_enabled", action="store_false", help="关闭 Windows SensorHost 外置硬件传感器采集")
     parser.set_defaults(sensor_host_enabled=config_flag(config, "PICO_MONITOR_SENSOR_HOST_ENABLED", True))
+    sensor_host_group.add_argument("--sensor-backend", choices=("lhm-wmi",),
+                                   help="读取已运行的 LibreHardwareMonitor WMI 传感器")
     parser.add_argument("--sensor-host-path", default=config_value(config, "PICO_MONITOR_SENSOR_HOST_PATH") or None, help="SensorHost 可执行文件路径，留空时自动从打包目录查找")
     parser.add_argument("--sensor-host-pipe", default=config_value(config, "PICO_MONITOR_SENSOR_HOST_PIPE", "omniwatch.sensorhost"), help="SensorHost Named Pipe 名称")
     qbittorrent_group = parser.add_mutually_exclusive_group()

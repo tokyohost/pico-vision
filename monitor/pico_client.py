@@ -308,14 +308,12 @@ class PicoJsonClient(PicoCommandMixin, PicoJsonAckMixin):
                 if client is None:
                     continue
                 winner = client
-                cancellation_event.set()
-                for pending in futures:
-                    if pending is not future:
-                        pending.cancel()
                 break
         finally:
             cancellation_event.set()
-            executor.shutdown(wait=True, cancel_futures=True)
+            for future in futures:
+                future.cancel()
+            executor.shutdown(wait=True)
         for future in futures:
             if not future.done() or future.cancelled():
                 continue

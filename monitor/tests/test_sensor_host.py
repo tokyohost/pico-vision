@@ -10,6 +10,7 @@ from unittest import mock
 from collectTask.tasks.win.sensor_host import SensorHostTask
 from collectTask.tasks.win.windows_disk_space import WindowsDiskSpaceTask
 from collectTask.tasks.disk_rate import DiskRateTask
+from win.lhm_wmi import _snapshot as wmi_snapshot
 
 
 def load_sensor_host_manager():
@@ -28,6 +29,51 @@ def load_sensor_host_module():
 
 class SensorHostTaskTest(unittest.TestCase):
     """验证 SensorHost 采集任务的标准字段转换。"""
+
+    def test_wmi_temperatures_merge_by_physical_drive_and_clear_when_provider_stops(self):
+        hardware = [
+            SimpleNamespace(Identifier="/intelcpu/0", Name="CPU", HardwareType="Cpu"),
+            SimpleNamespace(Identifier="/gpu-nvidia/0", Name="GPU", HardwareType="GpuNvidia"),
+            SimpleNamespace(Identifier="/hdd/0", Name="Same model", HardwareType="Storage"),
+            SimpleNamespace(Identifier="/nvme/1", Name="Same model", HardwareType="Storage"),
+        ]
+        sensors = [
+            SimpleNamespace(Parent="/intelcpu/0", Name="CPU Package", SensorType="Temperature", Value=52),
+            SimpleNamespace(Parent="/intelcpu/0", Name="CPU Package", SensorType="Power", Value=21),
+            SimpleNamespace(Parent="/gpu-nvidia/0", Name="GPU Core", SensorType="Temperature", Value=61),
+            SimpleNamespace(Parent="/gpu-nvidia/0", Name="GPU Power", SensorType="Power", Value=35),
+            SimpleNamespace(Parent="/hdd/0", Name="Temperature", SensorType="Temperature", Value=30),
+            SimpleNamespace(Parent="/nvme/1", Name="Temperature", SensorType="Temperature", Value=38),
+        ]
+        disks = [{"name": "DISK0", "total_bytes": 100}, {"name": "DISK1", "total_bytes": 200}]
+        collector = SimpleNamespace(
+            sensor_backend="lhm-wmi",
+            sensor_host=mock.Mock(),
+            sensor_host_metric_expirations={},
+            history_states={},
+            gpu_history=[],
+            power_history=[],
+            _disk_task_snapshot={"disk": {}, "disks": disks, "physical_disks": disks},
+        )
+        collector.mark_sensor_host_metric_available = lambda name: (
+            collector.sensor_host_metric_expirations.update({name: 1})
+        )
+        snapshot = wmi_snapshot(hardware, sensors)
+        collector.sensor_host.snapshot.side_effect = [snapshot, {}, snapshot]
+        task = SensorHostTask(collector)
+
+        active = task.collect()
+        self.assertNotIn("cpu", active)
+        self.assertEqual(collector._sensor_host_cpu_fragment["temperature_c"], 52)
+        self.assertEqual(active["gpu"]["temperature_c"], 61)
+        self.assertEqual(active["power"]["watts"], 56)
+        self.assertEqual(active["power"]["scope"], "cpu_gpu")
+        self.assertEqual([disk["temperature_c"] for disk in active["physical_disks"]], [30, 38])
+        self.assertEqual([disk["total_bytes"] for disk in active["disks"]], [100, 200])
+        stopped = task.collect()
+        self.assertEqual(collector.sensor_host_metric_expirations, {})
+        self.assertEqual([disk["temperature_c"] for disk in stopped["physical_disks"]], [None, None])
+        self.assertEqual([disk["temperature_c"] for disk in task.collect()["physical_disks"]], [30, 38])
 
     def test_collect_converts_snapshot_to_monitor_fragment(self):
         """确认 SensorHost 快照会转换为 CPU、GPU、功耗和磁盘字段。"""

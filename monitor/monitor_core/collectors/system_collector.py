@@ -14,6 +14,7 @@
 import datetime as dt
 import platform
 import socket
+import sys
 import time
 from collections import deque
 
@@ -49,7 +50,8 @@ class SystemInformationCollector(MacOsMetricsMixin, DiskMetricsMixin, NetworkMet
     _windows_cpu_frequency_sampler_unavailable = False
     _windows_cpu_frequency_source_logged = False
 
-    def __init__(self, ping_target, sensor_host_enabled=True, sensor_host_path=None, sensor_host_pipe=SENSOR_HOST_DEFAULT_PIPE_NAME):
+    def __init__(self, ping_target, sensor_host_enabled=True, sensor_host_path=None,
+                 sensor_host_pipe=SENSOR_HOST_DEFAULT_PIPE_NAME, *, sensor_backend=None):
         """初始化历史序列、网络计数基线、异步延迟监控器和外置传感器宿主。"""
         self.histories = {name: deque([0] * HISTORY_LENGTH, maxlen=HISTORY_LENGTH) for name in ("cpu", "memory", "upload", "download")}
         self.gpu_history = deque(maxlen=HISTORY_LENGTH)
@@ -62,6 +64,8 @@ class SystemInformationCollector(MacOsMetricsMixin, DiskMetricsMixin, NetworkMet
         self.disk_io_histories = {}
         self.mac_telemetry = None
         self.mac_disk = None
+        self.windows_legacy = sys.platform == "win32" and sys.getwindowsversion()[:2] < (6, 2)
+        self.sensor_backend = sensor_backend
         if platform.system() == "Darwin":
             from collectTask.tasks.mac_os.disk import MacOsDiskMetrics
             from collectTask.tasks.mac_os.fps import MacOsFpsMonitor
@@ -78,8 +82,14 @@ class SystemInformationCollector(MacOsMetricsMixin, DiskMetricsMixin, NetworkMet
             self.ping_monitor = PingMonitor(ping_target)
             self.power_monitor = PowerMonitor()
             self.gpu_monitor = GpuMonitor()
-            self.fps_monitor = FpsMonitor(HISTORY_LENGTH) if FpsMonitor is not None else None
-        self.sensor_host = self._create_sensor_host(sensor_host_enabled, sensor_host_path, sensor_host_pipe)
+            self.fps_monitor = FpsMonitor(HISTORY_LENGTH) if FpsMonitor is not None and not self.windows_legacy else None
+        self.sensor_host = self._create_sensor_host(
+            sensor_host_enabled and not self.windows_legacy, sensor_host_path, sensor_host_pipe
+        )
+        if sensor_backend == "lhm-wmi" and sys.platform == "win32":
+            from win.lhm_wmi import LhmWmiBackend
+
+            self.sensor_host = LhmWmiBackend()
         self.sensor_host_metric_expirations = {}
         self.last_gpu_version = -1
         self.disk_temperature_cache = {}

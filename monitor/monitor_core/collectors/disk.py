@@ -598,6 +598,8 @@ class DiskMetricsMixin(DiskPolicyMixin):
 
     def _windows_disk_temperatures(self):
         """通过 PowerShell 建立 Windows 盘符到物理磁盘温度的映射。"""
+        if getattr(self, "windows_legacy", False):
+            return {}
         now = time.monotonic()
         failure_until = float(getattr(self, "windows_disk_temperature_failure_until", 0.0) or 0.0)
         if now < failure_until:

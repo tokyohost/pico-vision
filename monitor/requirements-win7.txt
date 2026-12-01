@@ -1,0 +1,5 @@
+psutil==5.9.8
+pyserial==3.5
+websocket-client==1.8.0
+PyYAML==6.0.2
+pywin32==305

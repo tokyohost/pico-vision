@@ -79,11 +79,15 @@ class MonitorService(
 
         set_locale(getattr(arguments, "locale", "zh-CN"))
         self.arguments = arguments
+        sensor_options = {}
+        if getattr(arguments, "sensor_backend", None):
+            sensor_options["sensor_backend"] = arguments.sensor_backend
         self.collector = SystemInformationCollector(
             arguments.ping_target,
             getattr(arguments, "sensor_host_enabled", True),
             getattr(arguments, "sensor_host_path", None),
             getattr(arguments, "sensor_host_pipe", "omniwatch.sensorhost"),
+            **sensor_options,
         )
         self.collector.configure_disk_policy(getattr(arguments, "disk_allow_wakeup", True), getattr(arguments, "disk_smart_interval_minutes", 30))
         self.qbittorrent_monitor = None
