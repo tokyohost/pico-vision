@@ -38,9 +38,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm run build --prefix monitor/win/ui-web
           exit $LASTEXITCODE
-      - name: 安装 Inno Setup
+      - name: 检查 Inno Setup
         shell: pwsh
-        run: choco install innosetup --version=6.5.4 --no-progress --yes
+        run: |
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path -LiteralPath $compiler)) {
+            choco install innosetup --version=6.7.1 --no-progress --yes
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - name: 打包并运行冒烟测试
         shell: pwsh
         env:
