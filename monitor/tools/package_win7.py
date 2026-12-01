@@ -90,9 +90,13 @@ def build(architecture, version, output):
             "service = Dispatch('WbemScripting.SWbemLocator').ConnectServer('.', r'root\\cimv2'); "
             "assert next(iter(service.ExecQuery('SELECT Version FROM Win32_OperatingSystem'))).Version".format(bits),
         ], check=True, cwd=extracted)
-        launcher = ["cmd.exe", "/d", "/c", "monitor.cmd"]
-        result = subprocess.run(launcher + ["--version"], check=True, cwd=extracted,
-                                capture_output=True, text=True)
+        launcher = ["cmd.exe", "/d", "/c", r".\monitor.cmd"]
+        result = subprocess.run(launcher + ["--version"], cwd=extracted,
+                                capture_output=True, encoding="utf-8", errors="replace")
+        if result.returncode:
+            raise RuntimeError("Portable launcher exited with {}:\n{}{}".format(
+                result.returncode, result.stdout, result.stderr
+            ))
         if result.stdout.strip() != "pico-monitor " + version:
             raise RuntimeError("Unexpected bundle version: " + result.stdout.strip())
         subprocess.run(launcher + ["--help"], check=True, cwd=extracted, stdout=subprocess.DEVNULL)
