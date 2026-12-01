@@ -207,7 +207,8 @@ def _create_plugin_template(custom_directory):
     for filename, content in template_files.items():
         target = template_directory / filename
         if not target.exists():
-            target.write_text(content, encoding="utf-8", newline="\n")
+            with target.open("w", encoding="utf-8", newline="\n") as stream:
+                stream.write(content)
 
 
 def get_environment_root():

@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import os
 import re
 import shutil
 import subprocess
@@ -91,15 +92,17 @@ def build(architecture, version, output):
             "assert next(iter(service.ExecQuery('SELECT Version FROM Win32_OperatingSystem'))).Version".format(bits),
         ], check=True, cwd=extracted)
         launcher = ["cmd.exe", "/d", "/c", r".\monitor.cmd"]
+        smoke_env = dict(os.environ, PICO_MONITOR_DATA_ROOT=str(Path(temp) / "first run data"))
         result = subprocess.run(launcher + ["--version"], cwd=extracted,
-                                capture_output=True, encoding="utf-8", errors="replace")
+                                env=smoke_env, capture_output=True, encoding="utf-8", errors="replace")
         if result.returncode:
             raise RuntimeError("Portable launcher exited with {}:\n{}{}".format(
                 result.returncode, result.stdout, result.stderr
             ))
         if result.stdout.strip() != "pico-monitor " + version:
             raise RuntimeError("Unexpected bundle version: " + result.stdout.strip())
-        subprocess.run(launcher + ["--help"], check=True, cwd=extracted, stdout=subprocess.DEVNULL)
+        subprocess.run(launcher + ["--help"], check=True, cwd=extracted,
+                       env=smoke_env, stdout=subprocess.DEVNULL)
         digest = hashlib.sha256(package.read_bytes()).hexdigest()
         (output / (artifact + ".sha256")).write_text(
             "{}  {}\n".format(digest, artifact), encoding="ascii"
