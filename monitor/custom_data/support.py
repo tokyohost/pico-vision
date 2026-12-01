@@ -220,6 +220,8 @@ def get_environment_root():
 
 def get_runtime_python():
     """返回用于创建和运行插件环境的完整 Python 解释器。"""
+    from desktop.common.platform import console_python
+
     configured = os.environ.get("PICO_MONITOR_PLUGIN_PYTHON")
     if configured:
         return Path(configured)
@@ -240,7 +242,7 @@ def get_runtime_python():
         ):
             if bundled.is_file():
                 return bundled
-    return Path(sys.executable).resolve()
+    return Path(console_python()).resolve()
 
 
 def _environment_python(environment_directory):

@@ -8,6 +8,13 @@ function installHttpBridge() {
   if (window.location.protocol === 'file:' || window.pywebview?.api?.invoke) return
 
   const authStorageKey = 'omniwatch.http.auth'
+  if (window.location.hostname === '127.0.0.1') {
+    const token = new URLSearchParams(window.location.hash.slice(1)).get('omniwatchAuth')
+    if (token) {
+      window.localStorage.setItem(authStorageKey, token)
+      window.history.replaceState(null, '', window.location.pathname + window.location.search)
+    }
+  }
   const unsupportedActions = new Map([
     ['device.firmware.select', 'ui.selecting_firmware_from_the_server_is_not_available_in'],
     ['device.firmware.updateLocal', 'ui.selecting_firmware_from_the_server_is_not_available_in'],

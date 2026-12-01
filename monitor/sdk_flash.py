@@ -343,6 +343,7 @@ def run_esptool_flash(port, image_path, baud=460800, before="no-reset"):
     )
     import esptool
 
+    legacy_tool = str(getattr(esptool, "__version__", "")).startswith("4.")
     output_recorder = _ForwardingTextRecorder(sys.stdout)
     try:
         with redirect_stdout(output_recorder):
@@ -350,9 +351,9 @@ def run_esptool_flash(port, image_path, baud=460800, before="no-reset"):
                 "--chip", "esp32s3",
                 "--port", str(port),
                 "--baud", str(int(baud)),
-                "--before", reset_policy,
-                "--after", "watchdog-reset",
-                "write-flash", "0x0", str(information.path),
+                "--before", reset_policy.replace("-", "_") if legacy_tool else reset_policy,
+                "--after", "watchdog_reset" if legacy_tool else "watchdog-reset",
+                "write_flash" if legacy_tool else "write-flash", "0x0", str(information.path),
             ])
     except OSError as error:
         if not _is_verified_watchdog_reset_disconnect(

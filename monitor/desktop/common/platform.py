@@ -6,6 +6,19 @@ import sys
 from pathlib import Path
 
 
+def win7_installation():
+    """识别独立的 Win7 发行包，包括在新版 Windows 上的安装测试。"""
+    return sys.platform == "win32" and (Path(__file__).resolve().parents[2] / "win7-installation").is_file()
+
+
+def console_python():
+    """以控制台 Python 启动需要标准输入输出的桌面子进程。"""
+    executable = Path(sys.executable)
+    if win7_installation() and executable.name.lower() == "pythonw.exe":
+        return str(executable.with_name("python.exe"))
+    return sys.executable
+
+
 def data_directory():
     """保留 Windows 数据位置，其他平台使用各自的用户数据规范。"""
     if sys.platform == "win32":

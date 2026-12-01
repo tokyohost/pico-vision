@@ -19,7 +19,7 @@ from .settings import TraySettingsStore, settings_from_arguments, normalize_styl
 from .worker_controller import WorkerControllerMixin
 from .log_service import LogServiceMixin
 from .ui_api.webview import WebUiMixin
-from .platform import data_directory, subprocess_flags
+from .platform import console_python, data_directory, subprocess_flags
 
 LOGGER = logging.getLogger("pico-monitor.desktop")
 
@@ -128,7 +128,7 @@ class DesktopApplication(WorkerControllerMixin, LogServiceMixin, WebUiMixin):
                     command = [sys.executable, "--mpremote-stream-copy"]
                 else:
                     command = [
-                        sys.executable,
+                        console_python(),
                         str(MONITOR_DIRECTORY.parent / "tools" / "mpremote_stream_copy.py"),
                     ]
                 command.extend((str(port), "--source", str(source_directory)))

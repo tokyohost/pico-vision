@@ -31,8 +31,8 @@ class ReleaseUpdater:
         if not url:
             raise RuntimeError("未配置更新地址")
         # GitHub 的 latest 接口不返回预发布，加入计划后改用发布列表。
-        if self.include_preview and url == self.default_update_url():
-            url = url.removesuffix('/latest')
+        if self.include_preview and url == self.default_update_url() and url.endswith("/latest"):
+            url = url[:-len("/latest")]
         release = self._request_json(url)
         releases = release if isinstance(release, list) else [release]
         release = next((item for item in releases if not item.get("draft") and (

@@ -1,10 +1,10 @@
-name: 构建 Win7 便携包
+name: 构建 Win7 安装包
 
 on:
   workflow_dispatch:
     inputs:
       publish:
-        description: 将已验收版本的两个 ZIP 上传到所选标签的现有 Release
+        description: 将已验收版本的两个 EXE 安装包上传到所选标签的现有 Release
         type: boolean
         default: false
 
@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   build:
-    name: 构建 Win7 ${{ matrix.architecture }} 便携包
+    name: 构建 Win7 ${{ matrix.architecture }} 安装包
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -28,6 +28,19 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: 构建控制中心
+        shell: pwsh
+        run: |
+          npm ci --prefix monitor/win/ui-web
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build --prefix monitor/win/ui-web
+          exit $LASTEXITCODE
+      - name: 安装 Inno Setup
+        shell: pwsh
+        run: choco install innosetup --version=6.5.4 --no-progress --yes
       - name: 打包并运行冒烟测试
         shell: pwsh
         env:
@@ -41,7 +54,8 @@ jobs:
           } else {
             $version = "dev-$($env:GITHUB_SHA.Substring(0, 12))"
           }
-          python monitor/tools/package_win7.py --architecture $env:BUILD_ARCHITECTURE --version $version --output win7-dist
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          python monitor/tools/package_win7.py --architecture $env:BUILD_ARCHITECTURE --version $version --output win7-dist --compiler $compiler
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v7
         with:
@@ -68,12 +82,12 @@ jobs:
         run: |
           $version = $env:GITHUB_REF_NAME.Substring(1)
           $assets = foreach ($architecture in 'x86', 'x64') {
-            $zip = "win7-dist/pico-monitor-win7-$architecture-$version.zip"
-            $checksum = "$zip.sha256"
-            $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash
+            $installer = "win7-dist/OmniWatch-windows-win7-$architecture-setup-v$version.exe"
+            $checksum = "$installer.sha256"
+            $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $installer).Hash
             $expected = ((Get-Content -LiteralPath $checksum -Raw) -split '\s+')[0]
-            if ($actual -ne $expected) { throw "SHA-256 mismatch for $zip" }
-            $zip
+            if ($actual -ne $expected) { throw "SHA-256 mismatch for $installer" }
+            $installer
             $checksum
           }
           gh release view $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY

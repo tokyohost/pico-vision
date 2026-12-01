@@ -78,7 +78,7 @@ class HttpAdminServer:
         self.bridge = bridge
         self.static_directory = Path(static_directory)
         self.host = str(host or "0.0.0.0")
-        self.requested_port = int(port or DEFAULT_HTTP_PORT)
+        self.requested_port = DEFAULT_HTTP_PORT if port is None else int(port)
         self.port = self.requested_port
         self.auth = str(auth or "").strip() or create_random_auth()
         self._thread = None
@@ -301,7 +301,7 @@ class HttpAdminServer:
         prepared, unsupported, upload_id = self._resolve_http_upload(action, payload)
         if unsupported:
             return {"ok": False, "message": unsupported}
-        result = await asyncio.to_thread(self.bridge.invoke, action, prepared)
+        result = await asyncio.get_running_loop().run_in_executor(None, self.bridge.invoke, action, prepared)
         return self._finalize_http_upload(action, result, upload_id)
 
     async def _http_invoke(self, request):
@@ -388,8 +388,8 @@ class HttpAdminServer:
             site = web.TCPSite(self._runner, self.host, candidate)
             try:
                 await site.start()
-                self.port = candidate
-                if candidate != self.requested_port:
+                self.port = self._runner.addresses[-1][1]
+                if self.requested_port and candidate != self.requested_port:
                     LOGGER.warning(
                         "HTTP 管理页面端口 %d 无法监听，已自动切换到 %d",
                         self.requested_port,

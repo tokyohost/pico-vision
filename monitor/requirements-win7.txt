@@ -3,3 +3,9 @@ pyserial==3.5
 websocket-client==1.8.0
 PyYAML==6.0.2
 pywin32==305
+aiohttp==3.10.11
+Pillow==10.4.0
+pystray==0.19.5
+mpremote==1.25.0
+esptool==4.9.0
+cryptography==43.0.3

@@ -15,6 +15,8 @@ import subprocess
 import sys
 import tempfile
 import threading
+import urllib.parse
+import webbrowser
 import winreg
 from datetime import datetime
 from pathlib import Path
@@ -26,6 +28,9 @@ from windows_update import WindowsReleaseUpdater
 from desktop.common.constants import APPLICATION_NAME, MONITOR_DIRECTORY, WINDOWS_APP_USER_MODEL_ID
 from .autostart import AutostartMixin
 from desktop.common.log_service import LogServiceMixin
+from desktop.common.platform import win7_installation
+from desktop.common.http_server import HttpAdminServer
+from desktop.common.ui_api.bridge import WebViewBridge
 from desktop.common.ui_api.webview import WebUiMixin
 from desktop.common.worker_controller import WorkerControllerMixin
 from .power_events import WindowsPowerNotifications
@@ -290,12 +295,18 @@ class WindowsTrayApplication(AutostartMixin, TkSupportMixin, WindowsWebUiMixin, 
             "PICO_UPDATE_PID": str(os.getpid()),
             "PICO_UPDATE_SOURCE": str(Path(download_path).resolve()),
             "PICO_UPDATE_TARGET": str(Path(sys.executable).resolve()),
+            "PICO_UPDATE_ARGUMENTS": (
+                subprocess.list2cmdline([str(MONITOR_DIRECTORY / "pico_monitor.py"), "--desktop"])
+                if win7_installation() else ""
+            ),
         })
         command = (
             "Wait-Process -Id $env:PICO_UPDATE_PID -ErrorAction SilentlyContinue;"
             "$process = Start-Process -FilePath $env:PICO_UPDATE_SOURCE "
             "-ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru;"
-            "if ($process.ExitCode -eq 0) { Start-Process -FilePath $env:PICO_UPDATE_TARGET; };"
+            "if ($process.ExitCode -eq 0) { "
+            "if ($env:PICO_UPDATE_ARGUMENTS) { Start-Process -FilePath $env:PICO_UPDATE_TARGET -ArgumentList $env:PICO_UPDATE_ARGUMENTS } "
+            "else { Start-Process -FilePath $env:PICO_UPDATE_TARGET }; };"
             "Remove-Item -LiteralPath $env:PICO_UPDATE_SOURCE -Force -ErrorAction SilentlyContinue"
         )
         subprocess.Popen(
@@ -339,6 +350,25 @@ class WindowsTrayApplication(AutostartMixin, TkSupportMixin, WindowsWebUiMixin, 
 
 
 
+    def _prepare_win7_control_center(self):
+        """将桌面桥接连到独立随机端口上的本机浏览器界面。"""
+        self.webview_bridge = WebViewBridge(self)
+        server = HttpAdminServer(
+            self.webview_bridge, self._resource_path("win", "ui-web", "dist"),
+            host="127.0.0.1", port=0, auth=None,
+        )
+        server.start()
+        self._win7_control_center = server
+
+    def _show_web_page(self, page="settings"):
+        server = getattr(self, "_win7_control_center", None)
+        if server is None:
+            return super()._show_web_page(page)
+        query = urllib.parse.urlencode({"page": page})
+        fragment = urllib.parse.urlencode({"omniwatchAuth": server.auth})
+        if not webbrowser.open("http://127.0.0.1:{}/?{}#{}".format(server.port, query, fragment)):
+            self.icon.notify("请安装可运行控制中心的浏览器", APPLICATION_NAME)
+
     def run(self):
         """配置 Windows 应用标识并启动后台工作进程与托盘消息循环。"""
         import pystray
@@ -351,14 +381,22 @@ class WindowsTrayApplication(AutostartMixin, TkSupportMixin, WindowsWebUiMixin, 
             self._configure_windows_taskbar()
             if not self._acquire_single_instance():
                 return 0
-            self._prepare_webview_runtime()
+            legacy = win7_installation()
+            if legacy:
+                self._prepare_win7_control_center()
+            else:
+                self._prepare_webview_runtime()
             self._start_worker()
             power_notifications.start()
             self.icon = pystray.Icon("pico-monitor", self._create_image(), APPLICATION_NAME, self._build_menu())
-            self._initialize_webview()
+            if not legacy:
+                self._initialize_webview()
             self._apply_http_admin_settings()
-            self.icon.run_detached()
-            self._start_webview_loop()
+            if legacy:
+                self.icon.run()
+            else:
+                self.icon.run_detached()
+                self._start_webview_loop()
             return 0
         except Exception:
             exception_type, exception, traceback_object = sys.exc_info()
@@ -372,6 +410,9 @@ class WindowsTrayApplication(AutostartMixin, TkSupportMixin, WindowsWebUiMixin, 
             self.stopping.set()
             power_notifications.stop()
             self._stop_http_admin()
+            server = getattr(self, "_win7_control_center", None)
+            if server is not None:
+                server.stop()
             if self.icon is not None:
                 try:
                     self.icon.stop()

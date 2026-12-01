@@ -14,7 +14,7 @@ from serial.tools import list_ports
 
 from .constants import APPLICATION_NAME, MONITOR_DIRECTORY
 from .settings import apply_worker_arguments
-from .platform import open_path, subprocess_flags
+from .platform import console_python, open_path, subprocess_flags
 
 LOGGER = logging.getLogger("pico-monitor.windows-update")
 
@@ -98,7 +98,7 @@ class WorkerControllerMixin:
         arguments = apply_worker_arguments(self.worker_arguments, self.settings)
         if getattr(sys, "frozen", False):
             return [sys.executable, *arguments]
-        return [sys.executable, str(MONITOR_DIRECTORY / "pico_monitor.py"), *arguments]
+        return [console_python(), str(MONITOR_DIRECTORY / "pico_monitor.py"), *arguments]
 
     @staticmethod
     def _is_probable_repl_port(port):
@@ -227,7 +227,7 @@ class WorkerControllerMixin:
         if getattr(sys, "frozen", False):
             return [sys.executable, *arguments]
         return [
-            sys.executable,
+            console_python(),
             str(MONITOR_DIRECTORY / "pico_monitor.py"),
             *arguments,
         ]

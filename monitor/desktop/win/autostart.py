@@ -7,6 +7,7 @@ import winreg
 from pathlib import Path
 
 from desktop.common.constants import APPLICATION_NAME, AUTOSTART_NAME, MONITOR_DIRECTORY
+from desktop.common.platform import win7_installation
 
 
 LOGGER = logging.getLogger("pico-monitor.autostart")
@@ -22,9 +23,10 @@ class AutostartMixin:
         """构造当前程序的 Windows 开机启动命令。"""
         if getattr(sys, "frozen", False):
             return '"{}"'.format(Path(sys.executable).resolve())
-        return '"{}" "{}"'.format(
+        return '"{}" "{}"{}'.format(
             Path(sys.executable).resolve(),
             (MONITOR_DIRECTORY / "pico_monitor.py").resolve(),
+            " --desktop" if win7_installation() else "",
         )
 
     @staticmethod

@@ -29,6 +29,7 @@ from monitor_core.collectors.models import LOGGER, SENSOR_HOST_PRIORITY_TTL_SECO
 from monitor_core.collectors.network import NetworkMetricsMixin, PingMonitor
 from monitor_core.collectors.power import PowerMonitor
 from collectTask.tasks.mac_os.runtime import MacOsMetricsMixin
+from desktop.common.platform import win7_installation
 
 try:
     from win.fps import FpsMonitor
@@ -64,7 +65,10 @@ class SystemInformationCollector(MacOsMetricsMixin, DiskMetricsMixin, NetworkMet
         self.disk_io_histories = {}
         self.mac_telemetry = None
         self.mac_disk = None
-        self.windows_legacy = sys.platform == "win32" and sys.getwindowsversion()[:2] < (6, 2)
+        self.windows_legacy = (win7_installation() or
+                               (sys.platform == "win32" and sys.getwindowsversion()[:2] < (6, 2)))
+        if sensor_backend is None and sensor_host_enabled and win7_installation():
+            sensor_backend = "lhm-wmi"
         self.sensor_backend = sensor_backend
         if platform.system() == "Darwin":
             from collectTask.tasks.mac_os.disk import MacOsDiskMetrics

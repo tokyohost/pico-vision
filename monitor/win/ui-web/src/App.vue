@@ -18,7 +18,8 @@ import UpdatePage from './components/UpdatePage.vue'
 
 const loading = ref(true)
 const saving = ref(false)
-const activePage = ref('settings')
+const initialPage = new URLSearchParams(window.location.search).get('page')
+const activePage = ref(['settings', 'device', 'network', 'styles', 'data', 'market', 'update', 'logs', 'about'].includes(initialPage) ? initialPage : 'settings')
 const metadata = reactive({
   applicationName: 'OmniWatch',
   platform: '',
