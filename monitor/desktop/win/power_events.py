@@ -31,10 +31,11 @@ class _DeviceNotifySubscribeParameters(ctypes.Structure):
 class WindowsPowerNotifications:
     """注册 Windows 自动恢复通知，唤醒后复用设备重探测回调。"""
 
-    def __init__(self, on_resume, power_api=None, window_factory=None):
+    def __init__(self, on_resume, power_api=None, window_factory=None, use_window=False):
         """保存恢复处理器和可替换的原生电源 API。"""
         self.on_resume = on_resume
         self.power_api = power_api
+        self.use_window = use_window
         self._window_factory = window_factory or _PowerBroadcastWindow
         self._window = None
         self.registration = wintypes.HANDLE()
@@ -61,6 +62,8 @@ class WindowsPowerNotifications:
             return True
         if self._window is not None:
             return True
+        if self.use_window:
+            return self._start_window()
         api = self.power_api
         if api is None:
             try:
@@ -71,12 +74,7 @@ class WindowsPowerNotifications:
         registration = wintypes.HANDLE()
         register = getattr(api, "PowerRegisterSuspendResumeNotification", None)
         if register is None:
-            window = self._window_factory(self._handle_notification)
-            if window.start():
-                self._window = window
-                return True
-            LOGGER.warning("Windows 电源窗口监听启动失败，继续启动桌面")
-            return False
+            return self._start_window()
         try:
             result = register(DEVICE_NOTIFY_CALLBACK, ctypes.byref(self._parameters), ctypes.byref(registration))
         except (AttributeError, OSError):
@@ -87,6 +85,18 @@ class WindowsPowerNotifications:
             return False
         self.registration = registration
         return True
+
+    def _start_window(self):
+        """创建 Win7 广播监听，注册失败不阻断桌面启动。"""
+        try:
+            window = self._window_factory(self._handle_notification)
+            if window.start():
+                self._window = window
+                return True
+        except Exception:
+            LOGGER.exception("Windows 电源窗口监听注册异常")
+        LOGGER.warning("Windows 电源窗口监听启动失败，继续启动桌面")
+        return False
 
     def stop(self):
         """释放原生电源通知注册，支持重复关闭。"""

@@ -4,17 +4,18 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from runtime_platform import runtime_platform
 
 
 def win7_installation():
-    """识别独立的 Win7 发行包，包括在新版 Windows 上的安装测试。"""
+    """仅识别发行渠道，用于更新资源选择，不代表当前系统能力。"""
     return sys.platform == "win32" and (Path(__file__).resolve().parents[2] / "win7-installation").is_file()
 
 
 def console_python():
     """以控制台 Python 启动需要标准输入输出的桌面子进程。"""
     executable = Path(sys.executable)
-    if win7_installation() and executable.name.lower() == "pythonw.exe":
+    if sys.platform == "win32" and not getattr(sys, "frozen", False) and executable.name.lower() == "pythonw.exe":
         return str(executable.with_name("python.exe"))
     return sys.executable
 
@@ -28,16 +29,10 @@ def desktop_command(arguments=None):
 
 
 def configure_collection(arguments):
-    """在平台入口将发行版能力转成核心层的显式参数。"""
-    legacy = win7_installation() or (
-        sys.platform == "win32" and sys.getwindowsversion()[:2] < (6, 2)
-    )
-    arguments.windows_legacy = legacy
-    arguments.fps_enabled = not legacy
-    if legacy:
-        if getattr(arguments, "sensor_host_enabled", True) and not getattr(arguments, "sensor_backend", None):
-            arguments.sensor_backend = "lhm-wmi"
-        arguments.sensor_host_enabled = False
+    """初始化全局平台信息，将所选策略转换为核心层显式参数。"""
+    if runtime_platform().name == "win32":
+        from desktop.win.compatibility import windows_strategy
+        windows_strategy().configure_collection(arguments)
 
 
 def data_directory():

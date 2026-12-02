@@ -64,6 +64,7 @@ def main():
             manager.close()
 
     import pico_monitor
+    import runtime_platform
     from desktop.win.tray import WindowsTrayApplication
     from desktop.win.power_events import WindowsPowerNotifications
 
@@ -108,11 +109,16 @@ def main():
 
     # 保留完整进程管理与管道路径，模拟设备 worker 避免 CI 访问真实设备。
     worker_command = [sys.executable, "-u", "-c", "import sys; [None for line in sys.stdin]"]
+    # Hosted runner 是新版 Windows；从全局探测入口模拟 Win7，不让发行标记决定运行策略。
+    runtime_platform.runtime_platform.cache_clear()
     with mock.patch.object(WindowsTrayApplication, "_worker_command", return_value=worker_command), \
+            mock.patch.object(runtime_platform, "_detect_runtime_platform",
+                              return_value=runtime_platform.RuntimePlatform("win32", (6, 1, 7601))), \
             mock.patch.object(WindowsTrayApplication, "run", run), \
             mock.patch.object(WindowsPowerNotifications, "start", power_start), \
             mock.patch.object(sys, "argv", ["pico_monitor.py", "--desktop"]):
         assert pico_monitor.main() == 0
+    runtime_platform.runtime_platform.cache_clear()
     if failures:
         raise failures[0]
 

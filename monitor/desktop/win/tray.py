@@ -34,6 +34,7 @@ from desktop.common.ui_api.bridge import WebViewBridge
 from desktop.common.ui_api.webview import WebUiMixin
 from desktop.common.worker_controller import WorkerControllerMixin
 from .power_events import WindowsPowerNotifications
+from .compatibility import windows_strategy
 from .ui import TkSupportMixin
 from desktop.common.application import DesktopApplication
 from .webview import WindowsWebUiMixin
@@ -144,7 +145,7 @@ class WindowsTrayApplication(AutostartMixin, TkSupportMixin, WindowsWebUiMixin, 
 
     def _check_for_updates(self, icon, item=None):
         """启动独立线程显示地址弹框并执行联合更新。"""
-        if win7_installation():
+        if windows_strategy().browser_control_center:
             self._show_web_page("update")
             return
         del item
@@ -378,29 +379,22 @@ class WindowsTrayApplication(AutostartMixin, TkSupportMixin, WindowsWebUiMixin, 
         import pystray
 
         original_thread_hook = self._install_thread_crash_handler()
+        strategy = windows_strategy()
         power_notifications = WindowsPowerNotifications(
-            self._handle_windows_resume
+            self._handle_windows_resume,
+            use_window=strategy.window_power_notifications,
         )
         try:
             self._configure_windows_taskbar()
             if not self._acquire_single_instance():
                 return 0
-            legacy = win7_installation()
-            if legacy:
-                self._prepare_win7_control_center()
-            else:
-                self._prepare_webview_runtime()
+            strategy.prepare_desktop(self)
             self._start_worker()
             power_notifications.start()
             self.icon = pystray.Icon("pico-monitor", self._create_image(), APPLICATION_NAME, self._build_menu())
-            if not legacy:
-                self._initialize_webview()
+            strategy.initialize_ui(self)
             self._apply_http_admin_settings()
-            if legacy:
-                self.icon.run()
-            else:
-                self.icon.run_detached()
-                self._start_webview_loop()
+            strategy.run_ui(self)
             return 0
         except Exception:
             exception_type, exception, traceback_object = sys.exc_info()

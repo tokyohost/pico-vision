@@ -37,6 +37,21 @@ class FakePowerApi:
 
 
 class WindowsPowerResumeTest(unittest.TestCase):
+    def test_win7_strategy_does_not_access_modern_power_api(self):
+        api = mock.Mock()
+        factory = mock.Mock()
+        listener = WindowsPowerNotifications(mock.Mock(), power_api=api, window_factory=factory, use_window=True)
+        self.assertTrue(listener.start())
+        listener.stop()
+        api.PowerRegisterSuspendResumeNotification.assert_not_called()
+        factory.return_value.stop.assert_called_once_with()
+
+    def test_window_factory_exception_does_not_prevent_desktop_startup(self):
+        listener = WindowsPowerNotifications(mock.Mock(), use_window=True,
+                                             window_factory=mock.Mock(side_effect=OSError("窗口不可用")))
+        self.assertFalse(listener.start())
+        listener.stop()
+
     def test_missing_api_uses_window_and_supports_repeated_lifecycle(self):
         """Win7 缺少回调 API 时接收窗口通知，重复启停不泄漏监听器。"""
         callback = mock.Mock()

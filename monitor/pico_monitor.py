@@ -39,7 +39,7 @@ from monitor_core.service import BUILTIN_LCD_STYLES, MonitorService
 from monitor_core.tray_commands import start_tray_command_listener
 from pico_client import PicoJsonClient
 from desktop.common.entry import desktop_requested, start_desktop
-from desktop.common.platform import configure_collection, desktop_command, win7_installation
+from desktop.common.platform import configure_collection, desktop_command
 
 LOGGER = logging.getLogger("pico-monitor")
 
@@ -135,7 +135,8 @@ def main():
     validate_arguments(arguments)
     configure_collection(arguments)
     if sys.platform == "win32" and not is_windows_administrator():
-        if win7_installation() and desktop_requested(arguments):
+        from desktop.win.compatibility import windows_strategy
+        if windows_strategy().elevate_source_desktop and desktop_requested(arguments):
             elevate = ctypes.windll.shell32.ShellExecuteW
             elevate.restype = ctypes.c_void_p
             result = elevate(

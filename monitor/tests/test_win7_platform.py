@@ -13,12 +13,19 @@ from desktop.win.update import WindowsReleaseUpdater
 from desktop.win.tray import WindowsTrayApplication
 from desktop.win.autostart import AutostartMixin
 from build_info import GITHUB_REPOSITORY
+import runtime_platform
+from desktop.win.compatibility import WindowsStrategy, Win7Strategy, windows_strategy
 
 
 class Win7PlatformTest(unittest.TestCase):
+    def setUp(self):
+        runtime_platform.runtime_platform.cache_clear()
+        self.addCleanup(runtime_platform.runtime_platform.cache_clear)
+
     def test_legacy_capabilities_are_explicit(self):
         args = SimpleNamespace(sensor_backend=None, sensor_host_enabled=True)
-        with mock.patch.object(platform, "win7_installation", return_value=True):
+        with mock.patch.object(runtime_platform, "_detect_runtime_platform",
+                               return_value=runtime_platform.RuntimePlatform("win32", (6, 1, 7601))):
             platform.configure_collection(args)
         self.assertEqual(args.sensor_backend, "lhm-wmi")
         self.assertTrue(args.windows_legacy)
@@ -27,9 +34,57 @@ class Win7PlatformTest(unittest.TestCase):
 
     def test_explicit_backend_is_preserved(self):
         args = SimpleNamespace(sensor_backend="off", sensor_host_enabled=True)
-        with mock.patch.object(platform, "win7_installation", return_value=True):
+        with mock.patch.object(runtime_platform, "_detect_runtime_platform",
+                               return_value=runtime_platform.RuntimePlatform("win32", (6, 1, 7601))):
             platform.configure_collection(args)
         self.assertEqual(args.sensor_backend, "off")
+
+    def test_modern_windows_preserves_original_collection_and_ui(self):
+        for version in ((6, 2, 9200), (6, 3, 9600), (10, 0, 19045), (10, 0, 22631)):
+            with self.subTest(version=version), mock.patch.object(runtime_platform, "_detect_runtime_platform",
+                    return_value=runtime_platform.RuntimePlatform("win32", version)), \
+                    mock.patch.object(platform, "win7_installation", return_value=True):
+                runtime_platform.runtime_platform.cache_clear()
+                args = SimpleNamespace(sensor_backend=None, sensor_host_enabled=True)
+                platform.configure_collection(args)
+                self.assertIsNone(args.sensor_backend)
+                self.assertTrue(args.sensor_host_enabled)
+                self.assertTrue(args.fps_enabled)
+                self.assertFalse(args.windows_legacy)
+                strategy = windows_strategy()
+                self.assertIs(type(strategy), WindowsStrategy)
+                app = mock.Mock()
+                strategy.prepare_desktop(app)
+                strategy.initialize_ui(app)
+                strategy.run_ui(app)
+                self.assertEqual(app.mock_calls, [mock.call._prepare_webview_runtime(),
+                    mock.call._initialize_webview(), mock.call.icon.run_detached(), mock.call._start_webview_loop()])
+
+    def test_win7_strategy_is_selected_without_installation_marker(self):
+        with mock.patch.object(runtime_platform, "_detect_runtime_platform",
+                return_value=runtime_platform.RuntimePlatform("win32", (6, 1, 7601))) as detect, \
+                mock.patch.object(platform, "win7_installation", return_value=False):
+            strategy = windows_strategy()
+            self.assertIs(type(strategy), Win7Strategy)
+            args = SimpleNamespace(sensor_backend=None, sensor_host_enabled=True)
+            platform.configure_collection(args)
+            self.assertIs(windows_strategy(), strategy)
+            detect.assert_called_once_with()
+            app = mock.Mock()
+            strategy.prepare_desktop(app)
+            strategy.initialize_ui(app)
+            strategy.run_ui(app)
+            self.assertEqual(app.mock_calls, [mock.call._prepare_win7_control_center(), mock.call.icon.run()])
+            self.assertTrue(strategy.window_power_notifications)
+
+    def test_runtime_version_uses_actual_platform_version_once(self):
+        reported = mock.MagicMock(platform_version=(10, 0, 22631))
+        system = SimpleNamespace(platform="win32", getwindowsversion=mock.Mock(return_value=reported))
+        with mock.patch.object(runtime_platform, "sys", system):
+            first = runtime_platform.runtime_platform()
+            self.assertIs(runtime_platform.runtime_platform(), first)
+            self.assertEqual(first.windows_version, (10, 0, 22631))
+            system.getwindowsversion.assert_called_once_with()
 
     def test_application_repository_does_not_change_firmware_repository(self):
         app = WindowsTrayApplication.__new__(WindowsTrayApplication)
