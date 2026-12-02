@@ -28,7 +28,7 @@ from windows_update import WindowsReleaseUpdater
 from desktop.common.constants import APPLICATION_NAME, MONITOR_DIRECTORY, WINDOWS_APP_USER_MODEL_ID
 from .autostart import AutostartMixin
 from desktop.common.log_service import LogServiceMixin
-from desktop.common.platform import win7_installation
+from desktop.common.platform import desktop_command, win7_installation
 from desktop.common.http_server import HttpAdminServer
 from desktop.common.ui_api.bridge import WebViewBridge
 from desktop.common.ui_api.webview import WebUiMixin
@@ -59,6 +59,10 @@ class WindowsTrayApplication(AutostartMixin, TkSupportMixin, WindowsWebUiMixin, 
     """管理 Windows 托盘图标、配置界面和无窗口监控工作进程。"""
 
     application_asset_suffix = ".exe"
+
+    @property
+    def application_repository(self):
+        return "tokyohost/pico-vision" if win7_installation() else GITHUB_REPOSITORY
 
     @staticmethod
     def _copy_text(text):
@@ -140,6 +144,9 @@ class WindowsTrayApplication(AutostartMixin, TkSupportMixin, WindowsWebUiMixin, 
 
     def _check_for_updates(self, icon, item=None):
         """启动独立线程显示地址弹框并执行联合更新。"""
+        if win7_installation():
+            self._show_web_page("update")
+            return
         del item
         if not self.update_lock.acquire(blocking=False):
             icon.notify("更新任务正在执行，请稍候", APPLICATION_NAME)
@@ -294,11 +301,8 @@ class WindowsTrayApplication(AutostartMixin, TkSupportMixin, WindowsWebUiMixin, 
         environment.update({
             "PICO_UPDATE_PID": str(os.getpid()),
             "PICO_UPDATE_SOURCE": str(Path(download_path).resolve()),
-            "PICO_UPDATE_TARGET": str(Path(sys.executable).resolve()),
-            "PICO_UPDATE_ARGUMENTS": (
-                subprocess.list2cmdline([str(MONITOR_DIRECTORY / "pico_monitor.py"), "--desktop"])
-                if win7_installation() else ""
-            ),
+            "PICO_UPDATE_TARGET": desktop_command()[0],
+            "PICO_UPDATE_ARGUMENTS": subprocess.list2cmdline(desktop_command()[1:]),
         })
         command = (
             "Wait-Process -Id $env:PICO_UPDATE_PID -ErrorAction SilentlyContinue;"

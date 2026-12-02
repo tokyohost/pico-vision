@@ -39,7 +39,7 @@ from monitor_core.service import BUILTIN_LCD_STYLES, MonitorService
 from monitor_core.tray_commands import start_tray_command_listener
 from pico_client import PicoJsonClient
 from desktop.common.entry import desktop_requested, start_desktop
-from desktop.common.platform import win7_installation
+from desktop.common.platform import configure_collection, desktop_command, win7_installation
 
 LOGGER = logging.getLogger("pico-monitor")
 
@@ -133,13 +133,14 @@ def main():
         return run_sdk_flasher_cli(sys.argv[2:])
     arguments = parse_monitor_arguments()
     validate_arguments(arguments)
+    configure_collection(arguments)
     if sys.platform == "win32" and not is_windows_administrator():
         if win7_installation() and desktop_requested(arguments):
             elevate = ctypes.windll.shell32.ShellExecuteW
             elevate.restype = ctypes.c_void_p
             result = elevate(
                 None, "runas", sys.executable,
-                subprocess.list2cmdline([str(Path(__file__).resolve()), *sys.argv[1:]]),
+                subprocess.list2cmdline(desktop_command(sys.argv[1:])[1:]),
                 None, 1,
             )
             return 0 if result and result > 32 else 1

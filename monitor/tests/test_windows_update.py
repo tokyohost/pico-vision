@@ -8,6 +8,16 @@ from windows_update import WindowsReleaseUpdater
 
 
 class WindowsReleaseUpdaterTest(unittest.TestCase):
+    def test_win7_selects_only_matching_architecture_installer(self):
+        updater = WindowsReleaseUpdater("tokyohost/pico-vision", "1.0.0")
+        for architecture, bits in (("x86", "32bit"), ("x64", "64bit")):
+            name = "OmniWatch-windows-win7-{}-setup-v1.1.0.exe".format(architecture)
+            with mock.patch("windows_update.win7_installation", return_value=True), \
+                    mock.patch("windows_update.platform.architecture", return_value=(bits, "WindowsPE")):
+                self.assertEqual(updater.select_monitor_asset([{"name": name}], "1.1.0")["name"], name)
+                with self.assertRaisesRegex(RuntimeError, name):
+                    updater.select_monitor_asset([{"name": "OmniWatch-windows-x64-setup-v1.1.0.exe"}], "1.1.0")
+
     """验证 Windows Monitor 与 Pico 联合更新器。"""
 
     def test_latest_release_returns_version_and_assets(self):

@@ -32,27 +32,29 @@ class SensorHostTask(CollectionTask):
         """初始化采集任务和无状态快照解析适配器。"""
         super().__init__(collector)
         self._snapshot_adapter = LibreHardwareMonitorSnapshotAdapter()
-        self._wmi_disk_names = set()
+        self._partial_disk_names = set()
 
     def collect(self):
         """读取 SensorHost 快照并转换为 monitor 标准字段。"""
         manager = getattr(self.collector, "sensor_host", None)
         if manager is None:
             return {}
-        wmi = getattr(self.collector, "sensor_backend", None) == "lhm-wmi"
+        partial = getattr(manager, "partial_snapshot", False) is True
         snapshot = manager.snapshot() or {}
-        if not snapshot and not wmi:
+        if not snapshot and not partial:
             return {}
         # 策略层只接收 LibreHardwareMonitor 原始硬件数据和当前快照上下文。
         parsed = self._snapshot_adapter.parse(snapshot.get("hardware") or [], snapshot)
         fragment = {}
         cpu = parsed.get("cpu") or {}
-        if not wmi:
+        if not partial:
             cpu = self._cpu_fragment(cpu)
         has_cpu_temperature = False
+        if partial:
+            self.collector._sensor_host_cpu_fragment = dict(cpu)
         if cpu:
             self.collector._sensor_host_cpu_fragment = dict(cpu)
-            if not wmi:
+            if not partial:
                 fragment["cpu"] = cpu
             if cpu.get("percent") is not None:
                 self._mark_available("cpu")
@@ -65,8 +67,10 @@ class SensorHostTask(CollectionTask):
                 self._mark_available("memory")
         gpu = self._gpu_fragment(parsed.get("gpu") or {})
         if gpu is not None:
+            if partial:
+                gpu["source"] = manager.source
             fragment["gpu"] = gpu
-            if wmi or gpu.get("percent") is not None:
+            if partial or gpu.get("percent") is not None:
                 self._mark_available("gpu")
         power = self._power_fragment(parsed.get("power") or {})
         if power:
@@ -74,7 +78,7 @@ class SensorHostTask(CollectionTask):
             self._mark_available("power")
         if has_cpu_temperature:
             self._mark_available("cpu_temperature")
-        if wmi:
+        if partial:
             for metric, available in (
                 ("cpu_temperature", has_cpu_temperature),
                 ("gpu", gpu is not None),
@@ -83,20 +87,20 @@ class SensorHostTask(CollectionTask):
             ):
                 if not available:
                     self.collector.sensor_host_metric_expirations.pop(metric, None)
-            disk_fragment = self._wmi_disk_fragment(parsed["disks"])
+            disk_fragment = self._partial_disk_fragment(parsed["disks"])
         else:
             disk_fragment = self._disk_fragment(parsed.get("disks") or [])
         fragment.update(disk_fragment)
         return fragment
 
-    def _wmi_disk_fragment(self, disks):
-        """按 WMI 硬件 ID 更新物理盘温度，提供器退出后清除旧值。"""
+    def _partial_disk_fragment(self, disks):
+        """按物理盘名称合并部分温度快照，清除失效读数。"""
         current_names = {disk["name"] for disk in disks}
         updates = disks + [
             {"name": name, "temperature_c": None}
-            for name in sorted(self._wmi_disk_names - current_names)
+            for name in sorted(self._partial_disk_names - current_names)
         ]
-        self._wmi_disk_names = current_names
+        self._partial_disk_names = current_names
         if not updates:
             return {}
         if disks:

@@ -2,12 +2,10 @@
 
 import logging
 import subprocess
-import sys
 import winreg
-from pathlib import Path
 
-from desktop.common.constants import APPLICATION_NAME, AUTOSTART_NAME, MONITOR_DIRECTORY
-from desktop.common.platform import win7_installation
+from desktop.common.constants import APPLICATION_NAME, AUTOSTART_NAME
+from desktop.common.platform import desktop_command
 
 
 LOGGER = logging.getLogger("pico-monitor.autostart")
@@ -21,13 +19,7 @@ class AutostartMixin:
     @staticmethod
     def _autostart_command():
         """构造当前程序的 Windows 开机启动命令。"""
-        if getattr(sys, "frozen", False):
-            return '"{}"'.format(Path(sys.executable).resolve())
-        return '"{}" "{}"{}'.format(
-            Path(sys.executable).resolve(),
-            (MONITOR_DIRECTORY / "pico_monitor.py").resolve(),
-            " --desktop" if win7_installation() else "",
-        )
+        return subprocess.list2cmdline(desktop_command())
 
     @staticmethod
     def _run_task_scheduler(*arguments):

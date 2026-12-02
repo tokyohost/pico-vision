@@ -46,3 +46,10 @@ jobs:
             python -B -m unittest discover -s tests -p $module -v
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+          # Windows 原生适配在对应 runner 验证，避免 Linux 依赖 Win32 模块。
+          if ($IsWindows) {
+            foreach ($module in @("test_windows_power_resume.py", "test_windows_autostart.py", "test_win7_platform.py", "test_sensor_host.py")) {
+              python -B -m unittest discover -s tests -p $module -v
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            }
+          }

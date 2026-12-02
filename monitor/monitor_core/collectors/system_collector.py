@@ -29,7 +29,6 @@ from monitor_core.collectors.models import LOGGER, SENSOR_HOST_PRIORITY_TTL_SECO
 from monitor_core.collectors.network import NetworkMetricsMixin, PingMonitor
 from monitor_core.collectors.power import PowerMonitor
 from collectTask.tasks.mac_os.runtime import MacOsMetricsMixin
-from desktop.common.platform import win7_installation
 
 try:
     from win.fps import FpsMonitor
@@ -52,7 +51,8 @@ class SystemInformationCollector(MacOsMetricsMixin, DiskMetricsMixin, NetworkMet
     _windows_cpu_frequency_source_logged = False
 
     def __init__(self, ping_target, sensor_host_enabled=True, sensor_host_path=None,
-                 sensor_host_pipe=SENSOR_HOST_DEFAULT_PIPE_NAME, *, sensor_backend=None):
+                 sensor_host_pipe=SENSOR_HOST_DEFAULT_PIPE_NAME, *, sensor_backend=None,
+                 windows_legacy=False, fps_enabled=True):
         """初始化历史序列、网络计数基线、异步延迟监控器和外置传感器宿主。"""
         self.histories = {name: deque([0] * HISTORY_LENGTH, maxlen=HISTORY_LENGTH) for name in ("cpu", "memory", "upload", "download")}
         self.gpu_history = deque(maxlen=HISTORY_LENGTH)
@@ -65,10 +65,7 @@ class SystemInformationCollector(MacOsMetricsMixin, DiskMetricsMixin, NetworkMet
         self.disk_io_histories = {}
         self.mac_telemetry = None
         self.mac_disk = None
-        self.windows_legacy = (win7_installation() or
-                               (sys.platform == "win32" and sys.getwindowsversion()[:2] < (6, 2)))
-        if sensor_backend is None and sensor_host_enabled and win7_installation():
-            sensor_backend = "lhm-wmi"
+        self.windows_legacy = windows_legacy
         self.sensor_backend = sensor_backend
         if platform.system() == "Darwin":
             from collectTask.tasks.mac_os.disk import MacOsDiskMetrics
@@ -86,7 +83,7 @@ class SystemInformationCollector(MacOsMetricsMixin, DiskMetricsMixin, NetworkMet
             self.ping_monitor = PingMonitor(ping_target)
             self.power_monitor = PowerMonitor()
             self.gpu_monitor = GpuMonitor()
-            self.fps_monitor = FpsMonitor(HISTORY_LENGTH) if FpsMonitor is not None and not self.windows_legacy else None
+            self.fps_monitor = FpsMonitor(HISTORY_LENGTH) if FpsMonitor is not None and fps_enabled else None
         self.sensor_host = self._create_sensor_host(
             sensor_host_enabled and not self.windows_legacy, sensor_host_path, sensor_host_pipe
         )

@@ -37,6 +37,39 @@ class FakePowerApi:
 
 
 class WindowsPowerResumeTest(unittest.TestCase):
+    def test_missing_api_uses_window_and_supports_repeated_lifecycle(self):
+        """Win7 缺少回调 API 时接收窗口通知，重复启停不泄漏监听器。"""
+        callback = mock.Mock()
+        factory = mock.Mock()
+        listener = WindowsPowerNotifications(callback, power_api=object(), window_factory=factory)
+        for _ in range(2):
+            self.assertTrue(listener.start())
+            self.assertTrue(listener.start())
+            handler = factory.call_args.args[0]
+            handler(None, 4, None)
+            handler(None, PBT_APMRESUMEAUTOMATIC, None)
+            listener.stop()
+            listener.stop()
+        self.assertEqual(factory.call_count, 2)
+        self.assertEqual(factory.return_value.stop.call_count, 2)
+        self.assertEqual(callback.call_count, 2)
+
+    def test_window_registration_failure_is_nonfatal(self):
+        window = mock.Mock()
+        window.start.return_value = False
+        listener = WindowsPowerNotifications(mock.Mock(), power_api=object(), window_factory=lambda _: window)
+        self.assertFalse(listener.start())
+        listener.stop()
+        window.stop.assert_not_called()
+
+    def test_native_registration_failure_is_nonfatal(self):
+        api = mock.Mock()
+        api.PowerRegisterSuspendResumeNotification.return_value = 5
+        listener = WindowsPowerNotifications(mock.Mock(), power_api=api)
+        self.assertFalse(listener.start())
+        listener.stop()
+        api.PowerUnregisterSuspendResumeNotification.assert_not_called()
+
     def test_native_resume_notification_invokes_callback(self):
         callback = mock.Mock()
         api = FakePowerApi()

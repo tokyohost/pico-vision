@@ -60,7 +60,7 @@ def _snapshot(hardware_rows, sensor_rows):
                        "percent": percent, "power_watts": gpu_watts}
         if kind in {"storage", "hdd"}:
             temperature = _reading(item, "temperature", "Temperature", "Drive Temperature", "Composite Temperature")
-            # LHM 0.9.4 ends storage identifiers with the Windows physical drive number.
+            # LHM 0.9.4 的存储标识末尾是 Windows 物理盘编号，不能用型号区分同型盘。
             drive = re.fullmatch(r"/[^/]+/(\d+)", identifier)
             if drive and temperature is not None:
                 disks.append({"name": "DISK" + drive[1],
@@ -77,6 +77,9 @@ def _snapshot(hardware_rows, sensor_rows):
 
 class LhmWmiBackend:
     """在采集调用所在的线程建立并释放 COM 会话。"""
+
+    partial_snapshot = True
+    source = "lhm_wmi"
 
     def __init__(self):
         self._reported_failure = False

@@ -159,11 +159,8 @@ def persist_style_package_assets(style_name, detail_path, preview_path):
             destination = staging / source.name
             shutil.copy2(source, destination)
             metadata[field] = destination.name
-        (staging / STYLE_PACKAGE_METADATA_NAME).write_text(
-            json.dumps(metadata, ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
-            newline="\n",
-        )
+        with (staging / STYLE_PACKAGE_METADATA_NAME).open("w", encoding="utf-8", newline="\n") as stream:
+            stream.write(json.dumps(metadata, ensure_ascii=False, indent=2) + "\n")
         if target.exists():
             shutil.rmtree(target)
         os.replace(staging, target)

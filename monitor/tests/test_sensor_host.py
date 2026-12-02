@@ -10,6 +10,9 @@ from unittest import mock
 from collectTask.tasks.win.sensor_host import SensorHostTask
 from collectTask.tasks.win.windows_disk_space import WindowsDiskSpaceTask
 from collectTask.tasks.disk_rate import DiskRateTask
+from collectTask.tasks.disk_common import publish_disk_snapshot
+from collectTask.tasks.gpu import GpuTask
+from collectTask.tasks.power import PowerTask
 from win.lhm_wmi import _snapshot as wmi_snapshot
 
 
@@ -58,8 +61,10 @@ class SensorHostTaskTest(unittest.TestCase):
         collector.mark_sensor_host_metric_available = lambda name: (
             collector.sensor_host_metric_expirations.update({name: 1})
         )
+        collector.sensor_host.partial_snapshot = True
+        collector.sensor_host.source = "lhm_wmi"
         snapshot = wmi_snapshot(hardware, sensors)
-        collector.sensor_host.snapshot.side_effect = [snapshot, {}, snapshot]
+        collector.sensor_host.snapshot.side_effect = [snapshot, {}, snapshot, wmi_snapshot(hardware, sensors[:1])]
         task = SensorHostTask(collector)
 
         active = task.collect()
@@ -70,10 +75,28 @@ class SensorHostTaskTest(unittest.TestCase):
         self.assertEqual(active["power"]["scope"], "cpu_gpu")
         self.assertEqual([disk["temperature_c"] for disk in active["physical_disks"]], [30, 38])
         self.assertEqual([disk["total_bytes"] for disk in active["disks"]], [100, 200])
+        # 模拟速率任务在两次传感器采样之间发布新值，温度失效不得清除这些字段。
+        publish_disk_snapshot(collector, physical_disks=[{"name": "DISK0", "read_bps": 4096}],
+                              physical_fields=("read_bps",))
         stopped = task.collect()
         self.assertEqual(collector.sensor_host_metric_expirations, {})
+        self.assertEqual(collector._sensor_host_cpu_fragment, {})
         self.assertEqual([disk["temperature_c"] for disk in stopped["physical_disks"]], [None, None])
+        self.assertEqual(stopped["physical_disks"][0]["read_bps"], 4096)
+        self.assertNotIn("gpu", stopped)
+        self.assertNotIn("power", stopped)
+        # 提供器退出后让原采集任务接管，避免传感器任务覆盖另一来源的有效值。
+        collector.is_sensor_host_metric_available = lambda name: name in collector.sensor_host_metric_expirations
+        collector.gpu_monitor = mock.Mock()
+        collector.gpu_monitor.snapshot.return_value = (None, 0)
+        collector.power_monitor = mock.Mock()
+        collector.power_monitor.snapshot.return_value = {"watts": None, "source": "unavailable"}
+        self.assertEqual(GpuTask(collector).collect(), {"gpu": None})
+        self.assertIsNone(PowerTask(collector).collect()["power"]["watts"])
         self.assertEqual([disk["temperature_c"] for disk in task.collect()["physical_disks"]], [30, 38])
+        partial = task.collect()
+        self.assertNotIn("gpu", partial)
+        self.assertEqual(set(collector.sensor_host_metric_expirations), {"cpu_temperature"})
 
     def test_collect_converts_snapshot_to_monitor_fragment(self):
         """确认 SensorHost 快照会转换为 CPU、GPU、功耗和磁盘字段。"""

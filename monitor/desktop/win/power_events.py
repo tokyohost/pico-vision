@@ -2,6 +2,7 @@
 
 import ctypes
 import logging
+import threading
 from ctypes import wintypes
 
 
@@ -30,10 +31,12 @@ class _DeviceNotifySubscribeParameters(ctypes.Structure):
 class WindowsPowerNotifications:
     """注册 Windows 自动恢复通知，唤醒后复用设备重探测回调。"""
 
-    def __init__(self, on_resume, power_api=None):
+    def __init__(self, on_resume, power_api=None, window_factory=None):
         """保存恢复处理器和可替换的原生电源 API。"""
         self.on_resume = on_resume
         self.power_api = power_api
+        self._window_factory = window_factory or _PowerBroadcastWindow
+        self._window = None
         self.registration = wintypes.HANDLE()
         self._callback = _CALLBACK_TYPE(self._handle_notification)
         self._parameters = _DeviceNotifySubscribeParameters(
@@ -56,6 +59,8 @@ class WindowsPowerNotifications:
         """注册电源通知，不支持或注册失败时返回 False。"""
         if self.registration.value:
             return True
+        if self._window is not None:
+            return True
         api = self.power_api
         if api is None:
             try:
@@ -64,11 +69,19 @@ class WindowsPowerNotifications:
                 return False
             self.power_api = api
         registration = wintypes.HANDLE()
-        result = api.PowerRegisterSuspendResumeNotification(
-            DEVICE_NOTIFY_CALLBACK,
-            ctypes.byref(self._parameters),
-            ctypes.byref(registration),
-        )
+        register = getattr(api, "PowerRegisterSuspendResumeNotification", None)
+        if register is None:
+            window = self._window_factory(self._handle_notification)
+            if window.start():
+                self._window = window
+                return True
+            LOGGER.warning("Windows 电源窗口监听启动失败，继续启动桌面")
+            return False
+        try:
+            result = register(DEVICE_NOTIFY_CALLBACK, ctypes.byref(self._parameters), ctypes.byref(registration))
+        except (AttributeError, OSError):
+            LOGGER.exception("注册 Windows 电源恢复通知失败")
+            return False
         if result != 0:
             LOGGER.warning("注册 Windows 电源恢复通知失败：错误码=%s", result)
             return False
@@ -77,6 +90,9 @@ class WindowsPowerNotifications:
 
     def stop(self):
         """释放原生电源通知注册，支持重复关闭。"""
+        if self._window is not None:
+            self._window.stop()
+            self._window = None
         if not self.registration.value or self.power_api is None:
             return
         try:
@@ -85,5 +101,82 @@ class WindowsPowerNotifications:
             )
             if result != 0:
                 LOGGER.warning("注销 Windows 电源恢复通知失败：错误码=%s", result)
+        except (AttributeError, OSError):
+            LOGGER.exception("注销 Windows 电源恢复通知失败")
         finally:
             self.registration = wintypes.HANDLE()
+
+
+class _PowerBroadcastWindow:
+    """在专用消息线程中接收 Win7 顶层窗口电源广播。"""
+
+    def __init__(self, callback):
+        self.callback = callback
+        self.ready = threading.Event()
+        self.window = None
+        self.thread = None
+
+    def start(self):
+        self.thread = threading.Thread(target=self._run, name="Windows电源通知", daemon=True)
+        self.thread.start()
+        self.ready.wait()
+        return self.window is not None
+
+    def _run(self):
+        try:
+            self._pump_messages()
+        except Exception:
+            LOGGER.exception("Windows 电源广播线程失败")
+        finally:
+            self.ready.set()
+
+    def _pump_messages(self):
+        """创建隐藏顶层窗口；消息窗口无法接收系统广播。"""
+        import win32api
+        import win32con
+        import win32gui
+
+        class_name = "OmniWatchPower{}".format(id(self))
+        instance = win32api.GetModuleHandle(None)
+
+        def handle(window, message, wparam, lparam):
+            if message == win32con.WM_POWERBROADCAST:
+                self.callback(None, wparam, None)
+                return 1
+            if message == win32con.WM_CLOSE:
+                win32gui.DestroyWindow(window)
+                return 0
+            if message == win32con.WM_DESTROY:
+                win32gui.PostQuitMessage(0)
+                return 0
+            return win32gui.DefWindowProc(window, message, wparam, lparam)
+
+        registered = False
+        try:
+            window_class = win32gui.WNDCLASS()
+            window_class.hInstance = instance
+            window_class.lpszClassName = class_name
+            window_class.lpfnWndProc = handle
+            win32gui.RegisterClass(window_class)
+            registered = True
+            self.window = win32gui.CreateWindow(class_name, class_name, 0, 0, 0, 0, 0, 0, 0, instance, None)
+            self.ready.set()
+            win32gui.PumpMessages()
+        except Exception:
+            LOGGER.exception("Windows 电源广播窗口失败")
+        finally:
+            self.ready.set()
+            if self.window and win32gui.IsWindow(self.window):
+                win32gui.DestroyWindow(self.window)
+            self.window = None
+            if registered:
+                win32gui.UnregisterClass(class_name, instance)
+
+    def stop(self):
+        import win32con
+        import win32gui
+
+        if self.window:
+            win32gui.PostMessage(self.window, win32con.WM_CLOSE, 0, 0)
+        if self.thread is not None:
+            self.thread.join()

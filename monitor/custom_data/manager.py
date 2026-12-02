@@ -258,9 +258,10 @@ class CustomDataManager:
                 progress_callback("requirements.txt 中的依赖安装完成。")
         elif progress_callback:
             progress_callback("插件未声明第三方依赖，无需执行 pip 安装。")
-        (definition.environment_directory / ".dependencies-ready").write_text(
-            self._requirements_digest(definition), encoding="utf-8", newline="\n"
-        )
+        with (definition.environment_directory / ".dependencies-ready").open(
+            "w", encoding="utf-8", newline="\n"
+        ) as stream:
+            stream.write(self._requirements_digest(definition))
         if progress_callback:
             progress_callback("依赖状态已经记录，插件环境可以使用。")
         with self.lock:

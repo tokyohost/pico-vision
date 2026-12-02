@@ -233,7 +233,7 @@ onBeforeUnmount(() => {
         </p>
         <el-alert
           v-if="checks[item.key].result.updateAvailable && !checks[item.key].result.assetAvailable"
-          :title="t('ui.new_version_available_but_no_compatible_asset_was_found')"
+          :title="checks[item.key].result.assetError || t('ui.new_version_available_but_no_compatible_asset_was_found')"
           type="warning"
           :closable="false"
           show-icon

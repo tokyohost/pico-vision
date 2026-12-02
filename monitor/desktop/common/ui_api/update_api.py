@@ -34,6 +34,10 @@ class UpdateApiMixin:
         factory = getattr(self._application, "_create_release_updater", ReleaseUpdater)
         return factory(repository, current_version, include_preview=include_preview)
 
+    def _application_repository(self):
+        """由平台选择应用发行源，设备固件继续使用设备仓库。"""
+        return getattr(self._application, "application_repository", GITHUB_REPOSITORY)
+
     @staticmethod
     def _find_release_asset(assets, expected_name):
         """按不区分大小写的完整文件名查找发布资源。"""
@@ -112,15 +116,17 @@ class UpdateApiMixin:
                 "notes": notes,
             }
         if category == "application":
-            updater = self._release_updater(GITHUB_REPOSITORY, MONITOR_VERSION, include_preview=bool(self._application.settings.get("developer_plan", False)))
+            updater = self._release_updater(self._application_repository(), MONITOR_VERSION, include_preview=bool(self._application.settings.get("developer_plan", False)))
             latest_version, assets, notes = updater.latest_release(
                 self._application.settings.get("update_url") or None,
                 include_notes=True,
             )
+            asset_error = ""
             try:
                 asset = updater.select_monitor_asset(assets, latest_version)
-            except RuntimeError:
+            except RuntimeError as error:
                 asset = None
+                asset_error = str(error)
             return {
                 "category": category,
                 "currentVersion": MONITOR_VERSION,
@@ -129,6 +135,7 @@ class UpdateApiMixin:
                 "applicable": True,
                 "assetAvailable": asset is not None,
                 "assetName": asset.get("name") if asset else "",
+                "assetError": asset_error,
                 "notes": notes,
             }
         raise ValueError(t('message.unsupported_update_category').format(category))
@@ -324,7 +331,7 @@ class UpdateApiMixin:
         try:
             if category == "application":
                 updater = self._release_updater(
-                    GITHUB_REPOSITORY,
+                    self._application_repository(),
                     MONITOR_VERSION,
                     include_preview=bool(
                         self._application.settings.get("developer_plan", False)

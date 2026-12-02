@@ -19,6 +19,27 @@ def console_python():
     return sys.executable
 
 
+def desktop_command(arguments=None):
+    """构造当前安装位置的桌面启动命令。"""
+    if getattr(sys, "frozen", False):
+        return [sys.executable, *(arguments or [])]
+    entry = Path(__file__).resolve().parents[2] / "pico_monitor.py"
+    return [sys.executable, str(entry), *(arguments if arguments is not None else ["--desktop"])]
+
+
+def configure_collection(arguments):
+    """在平台入口将发行版能力转成核心层的显式参数。"""
+    legacy = win7_installation() or (
+        sys.platform == "win32" and sys.getwindowsversion()[:2] < (6, 2)
+    )
+    arguments.windows_legacy = legacy
+    arguments.fps_enabled = not legacy
+    if legacy:
+        if getattr(arguments, "sensor_host_enabled", True) and not getattr(arguments, "sensor_backend", None):
+            arguments.sensor_backend = "lhm-wmi"
+        arguments.sensor_host_enabled = False
+
+
 def data_directory():
     """保留 Windows 数据位置，其他平台使用各自的用户数据规范。"""
     if sys.platform == "win32":

@@ -82,6 +82,10 @@ class MonitorService(
         sensor_options = {}
         if getattr(arguments, "sensor_backend", None):
             sensor_options["sensor_backend"] = arguments.sensor_backend
+        if getattr(arguments, "windows_legacy", False):
+            sensor_options["windows_legacy"] = True
+        if not getattr(arguments, "fps_enabled", True):
+            sensor_options["fps_enabled"] = False
         self.collector = SystemInformationCollector(
             arguments.ping_target,
             getattr(arguments, "sensor_host_enabled", True),
