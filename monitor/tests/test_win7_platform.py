@@ -1,6 +1,7 @@
 """验证 Win7 发行版能力、更新源和启动入口。"""
 
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -10,8 +11,6 @@ from desktop.common import platform
 from desktop.common.ui_api.update_api import UpdateApiMixin
 from desktop.common.ui_api.bridge import WebViewBridge
 from desktop.win.update import WindowsReleaseUpdater
-from desktop.win.tray import WindowsTrayApplication
-from desktop.win.autostart import AutostartMixin
 from build_info import GITHUB_REPOSITORY
 import runtime_platform
 from desktop.win.compatibility import WindowsStrategy, Win7Strategy, windows_strategy
@@ -86,7 +85,9 @@ class Win7PlatformTest(unittest.TestCase):
             self.assertEqual(first.windows_version, (10, 0, 22631))
             system.getwindowsversion.assert_called_once_with()
 
+    @unittest.skipUnless(sys.platform == "win32", "需要 Windows 原生桌面 API")
     def test_application_repository_does_not_change_firmware_repository(self):
+        from desktop.win.tray import WindowsTrayApplication
         app = WindowsTrayApplication.__new__(WindowsTrayApplication)
         api = SimpleNamespace(_application=app)
         with mock.patch("desktop.win.tray.win7_installation", return_value=True):
@@ -95,7 +96,10 @@ class Win7PlatformTest(unittest.TestCase):
             self.assertEqual(UpdateApiMixin._application_repository(api), GITHUB_REPOSITORY)
         self.assertEqual(GITHUB_REPOSITORY, "tokyohost/omniwatch-doc")
 
+    @unittest.skipUnless(sys.platform == "win32", "需要 Windows 原生注册表 API")
     def test_restart_and_autostart_share_relocated_entry(self):
+        from desktop.win.tray import WindowsTrayApplication
+        from desktop.win.autostart import AutostartMixin
         executable = str(Path("C:/New location/python/pythonw.exe"))
         with mock.patch.object(platform.sys, "executable", executable), \
                 mock.patch.object(platform.sys, "frozen", False, create=True), \
@@ -112,7 +116,9 @@ class Win7PlatformTest(unittest.TestCase):
             self.assertEqual(platform.desktop_command(["--desktop", "--dev"])[1:],
                              [command[1], "--desktop", "--dev"])
 
+    @unittest.skipUnless(sys.platform == "win32", "需要 Windows 原生桌面 API")
     def test_application_check_reports_missing_win7_asset(self):
+        from desktop.win.tray import WindowsTrayApplication
         app = WindowsTrayApplication.__new__(WindowsTrayApplication)
         app.settings = {}
         app._get_device_connection = lambda: {}
