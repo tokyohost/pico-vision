@@ -9,11 +9,13 @@ class WindowsStrategy:
     window_power_notifications = False
     elevate_source_desktop = False
     browser_control_center = False
+    fps_backend = None
 
     def configure_collection(self, arguments):
         """默认策略不修改用户选择的采集后端。"""
         arguments.windows_legacy = False
         arguments.fps_enabled = True
+        arguments.fps_backend = self.fps_backend
 
     def prepare_desktop(self, application):
         application._prepare_webview_runtime()
@@ -32,10 +34,12 @@ class Win7Strategy(WindowsStrategy):
     window_power_notifications = True
     elevate_source_desktop = True
     browser_control_center = True
+    fps_backend = "rtss"
 
     def configure_collection(self, arguments):
         arguments.windows_legacy = True
-        arguments.fps_enabled = False
+        arguments.fps_enabled = True
+        arguments.fps_backend = self.fps_backend
         if getattr(arguments, "sensor_host_enabled", True) and not getattr(arguments, "sensor_backend", None):
             arguments.sensor_backend = "lhm-wmi"
         arguments.sensor_host_enabled = False

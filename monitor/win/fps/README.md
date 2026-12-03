@@ -38,3 +38,18 @@ cmake --build build --config Release
   "process_name": "game.exe"
 }
 ```
+## Windows 7 RTSS 接入
+
+启动平台策略在 Windows 7 上选择 `RtssBackend`，其他 Windows 保留 PresentMon → ADLX。
+用户需要自行安装兼容系统的 RivaTuner Statistics Server 并启用目标应用检测；本程序不捆绑、安装、启动 RTSS，也不修改它的配置。
+“关于”中的 RTSS 卡片支持重新检测安装文件、共享内存和当前后端。注册表与常见路径未找到文件不代表未安装，自定义目录运行的 RTSS 仍可连接。
+
+后端只读打开 `RTSSSharedMemoryV2`，按 SDK v2 的头部偏移和记录步长读取应用表。
+使用 `1000 * dwFrames / (dwTime1 - dwTime0)` 计算帧率，支持 DWORD 时钟回绕。
+优先匹配前台 PID，再匹配同名关联进程；不会使用无关后台游戏的帧率。
+条目连续读取不一致、进程退出或数据超过 3 秒时不发布读数；连接不可用时每 5 秒重试。
+RTSS 可连接不等于当前应用可采样，实际兼容性取决于 RTSS 版本、目标程序和检测配置。
+
+协议参考：RTSS SDK 的 `RTSSSharedMemory.h`（RTSS 安装目录 SDK 示例）。
+`test_rtss.py` 使用固定 SDK 前缀验证解析及生命周期，Win7 x86/x64 安装冒烟另外创建独立名称的模拟映射验证原生指针与只读访问。
+CI 在现代 Windows 上运行兼容运行时；Win7 SP1 实机游戏捕获仍需单独验收。

@@ -52,7 +52,7 @@ class SystemInformationCollector(MacOsMetricsMixin, DiskMetricsMixin, NetworkMet
 
     def __init__(self, ping_target, sensor_host_enabled=True, sensor_host_path=None,
                  sensor_host_pipe=SENSOR_HOST_DEFAULT_PIPE_NAME, *, sensor_backend=None,
-                 windows_legacy=False, fps_enabled=True):
+                 windows_legacy=False, fps_enabled=True, fps_backend=None):
         """初始化历史序列、网络计数基线、异步延迟监控器和外置传感器宿主。"""
         self.histories = {name: deque([0] * HISTORY_LENGTH, maxlen=HISTORY_LENGTH) for name in ("cpu", "memory", "upload", "download")}
         self.gpu_history = deque(maxlen=HISTORY_LENGTH)
@@ -83,7 +83,8 @@ class SystemInformationCollector(MacOsMetricsMixin, DiskMetricsMixin, NetworkMet
             self.ping_monitor = PingMonitor(ping_target)
             self.power_monitor = PowerMonitor()
             self.gpu_monitor = GpuMonitor()
-            self.fps_monitor = FpsMonitor(HISTORY_LENGTH) if FpsMonitor is not None and fps_enabled else None
+            fps_options = {"backend": fps_backend} if fps_backend else {}
+            self.fps_monitor = FpsMonitor(HISTORY_LENGTH, **fps_options) if FpsMonitor is not None and fps_enabled else None
         self.sensor_host = self._create_sensor_host(
             sensor_host_enabled and not self.windows_legacy, sensor_host_path, sensor_host_pipe
         )

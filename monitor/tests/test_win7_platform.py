@@ -28,7 +28,8 @@ class Win7PlatformTest(unittest.TestCase):
             platform.configure_collection(args)
         self.assertEqual(args.sensor_backend, "lhm-wmi")
         self.assertTrue(args.windows_legacy)
-        self.assertFalse(args.fps_enabled)
+        self.assertTrue(args.fps_enabled)
+        self.assertEqual(args.fps_backend, "rtss")
         self.assertFalse(args.sensor_host_enabled)
 
     def test_explicit_backend_is_preserved(self):
@@ -49,6 +50,7 @@ class Win7PlatformTest(unittest.TestCase):
                 self.assertIsNone(args.sensor_backend)
                 self.assertTrue(args.sensor_host_enabled)
                 self.assertTrue(args.fps_enabled)
+                self.assertIsNone(args.fps_backend)
                 self.assertFalse(args.windows_legacy)
                 strategy = windows_strategy()
                 self.assertIs(type(strategy), WindowsStrategy)

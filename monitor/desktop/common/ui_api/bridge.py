@@ -81,6 +81,7 @@ class WebViewBridge(
         payload = payload if isinstance(payload, dict) else {}
         handlers = {
             "system.copyText": self._copy_text,
+            "system.rtssStatus": self._rtss_status,
             "app.bootstrap": self._bootstrap,
             "settings.save": self._save_settings,
             "settings.developerPlan": self._save_developer_plan,

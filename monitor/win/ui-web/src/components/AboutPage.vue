@@ -1,7 +1,7 @@
 <script setup>
 import { t } from '../i18n'
 
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { invoke, copyText } from '../bridge'
 
@@ -11,6 +11,26 @@ const props = defineProps({
 })
 
 const savingPlan = ref(false)
+const rtss = ref(null)
+const detectingRtss = ref(false)
+const rtssError = ref('')
+
+async function detectRtss() {
+  detectingRtss.value = true
+  rtssError.value = ''
+  try {
+    rtss.value = await invoke('system.rtssStatus')
+  } catch (error) {
+    rtss.value = null
+    rtssError.value = error?.message || String(error)
+  } finally {
+    detectingRtss.value = false
+  }
+}
+
+onMounted(() => {
+  if (props.metadata.platform === 'win32') detectRtss()
+})
 const qqGroupNumber = '1109488330'
 
 /**
@@ -56,6 +76,19 @@ async function copyQqGroupNumber() {
 
 <template>
   <div class="about-layout">
+    <el-card v-if="metadata.platform === 'win32'" shadow="never" class="about-card">
+      <h3>{{ t('ui.rtss_title') }}</h3>
+      <p>{{ t('ui.rtss_description') }}</p>
+      <template v-if="rtss">
+        <p>{{ t(rtss.selectedBackend ? 'ui.rtss_selected' : 'ui.rtss_not_selected') }}</p>
+        <p>{{ t(rtss.installationDetected ? 'ui.rtss_detected' : 'ui.rtss_not_detected') }}</p>
+        <p v-if="rtss.installationPath">{{ rtss.installationPath }}</p>
+        <el-alert :title="t('ui.rtss_' + rtss.status)" :type="rtss.sharedMemoryReadable ? 'success' : 'info'" :closable="false" />
+      </template>
+      <el-alert v-if="rtssError" :title="rtssError" type="error" :closable="false" />
+      <el-button class="section-gap" :loading="detectingRtss" :disabled="detectingRtss" @click="detectRtss">{{ t('ui.rtss_check') }}</el-button>
+      <p><a href="https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download/" target="_blank" rel="noopener noreferrer">{{ t('ui.rtss_download') }}</a></p>
+    </el-card>
     <el-card shadow="never" class="about-card">
       <div class="about-heading">
         <div class="about-logo"><el-icon><Cpu /></el-icon></div>

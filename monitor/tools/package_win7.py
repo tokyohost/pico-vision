@@ -42,7 +42,7 @@ def prepare_runtime(stage, architecture):
     ], check=True)
     subprocess.run([str(python), "-m", "pip", "check"], check=True)
     for module in ("test_windows_power_resume.py", "test_windows_autostart.py", "test_win7_platform.py",
-                   "test_windows_update.py", "test_sensor_host.py"):
+                   "test_windows_update.py", "test_sensor_host.py", "test_rtss.py", "test_windows_fps.py"):
         subprocess.run([str(python), "-B", "-m", "unittest", "discover", "-s", "tests", "-p", module, "-v"],
                        check=True, cwd=MONITOR, timeout=120)
 

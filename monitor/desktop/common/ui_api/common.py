@@ -13,6 +13,16 @@ class CommonBridgeMixin:
 
     __slots__ = ()
 
+    def _rtss_status(self, payload):
+        """只读探测 RTSS，采集器仍由启动平台策略决定。"""
+        import sys
+        if sys.platform != "win32":
+            return {"status": "unsupported", "selectedBackend": False,
+                    "installationDetected": False, "sharedMemoryReadable": False}
+        from win.fps.rtss_support import support_status
+        from desktop.win.compatibility import windows_strategy
+        return support_status(selected_backend=windows_strategy().fps_backend == "rtss")
+
     def _copy_text(self, payload):
         """调用平台剪贴板，限制文本大小，不允许页面访问任意原生对象。"""
         text = payload.get("text")

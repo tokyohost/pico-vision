@@ -13,6 +13,38 @@ from pathlib import Path
 from unittest import mock
 
 
+def smoke_rtss():
+    """使用独立名称模拟 SDK 内存，验证安装后 x86/x64 指针和只读采集。"""
+    import mmap
+    import uuid
+    from win.fps.rtss import RtssBackend, RtssMapping, tick_count
+
+    name = "PicoMonitorRtssSmoke_" + uuid.uuid4().hex
+    data = bytearray(1024)
+    struct.pack_into("<5I", data, 0, 0x52545353, 0x20000, 284, 64, 1)
+    now = tick_count()
+    struct.pack_into("<I260s5I", data, 64, 42, b"game.exe", 0x1000,
+                     (now - 1000) & 0xFFFFFFFF, now, 60, 16667)
+    with mmap.mmap(-1, len(data), tagname=name) as publisher:
+        publisher.write(data)
+        backend = RtssBackend(mapping_factory=lambda: RtssMapping(name),
+                              foreground=lambda: 42, related=lambda pid: {pid},
+                              name=lambda pid: "game.exe")
+        try:
+            backend.start()
+            assert backend.snapshot()["value"] == 60
+            assert publisher[:] == data, "读取 RTSS 不应修改共享内存"
+        finally:
+            backend.close()
+            backend.close()
+    try:
+        RtssMapping(name)
+    except OSError:
+        pass
+    else:
+        raise AssertionError("不存在的映射不得被重新创建")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bits", type=int, required=True)
@@ -26,6 +58,7 @@ def main():
     for command in (["--help"], ["--sdk-flasher", "--help"], ["--mpremote-cli", "--help"]):
         subprocess.run(launcher + command, check=True, stdout=subprocess.DEVNULL)
     assert struct.calcsize("P") * 8 == args.bits
+    smoke_rtss()
     import aiohttp
     import esptool
     import mpremote

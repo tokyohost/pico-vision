@@ -15,14 +15,22 @@ LOGGER = logging.getLogger("pico-monitor")
 class FpsMonitor:
     """优先使用 PresentMon/ETW，并在无采样时回退到 AMD ADLX。"""
 
-    def __init__(self, history_length=24, backend_factories=None):
+    def __init__(self, history_length=24, backend_factories=None, backend=None):
         """初始化历史队列，并按优先级创建可用采集器。"""
         self.history = deque([0] * int(history_length), maxlen=int(history_length))
         self.history_state = {}
         self.backends = []
         self._last_log_state = None
         if platform.system() == "Windows":
-            factories = backend_factories or (PresentMonBackend, AdlxBackend)
+            if backend == "rtss":
+                from .rtss import RtssBackend
+                factories = (RtssBackend,)
+            elif backend is None:
+                factories = (PresentMonBackend, AdlxBackend)
+            else:
+                raise ValueError("Unknown FPS backend: {}".format(backend))
+            if backend_factories is not None:
+                factories = backend_factories
             for factory in factories:
                 backend_name = getattr(factory, "__name__", factory.__class__.__name__)
                 try:
