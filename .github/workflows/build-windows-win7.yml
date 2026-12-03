@@ -108,3 +108,26 @@ jobs:
           }
           gh release upload $env:GITHUB_REF_NAME @assets --repo $env:GITHUB_REPOSITORY --clobber
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: 同步 Win7 安装包到文档仓库
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.OMNIWATCH_DOC_TOKEN }}
+          GH_REPO: tokyohost/omniwatch-doc
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $assets = foreach ($architecture in 'x86', 'x64') {
+            $installer = "win7-dist/OmniWatch-windows-win7-$architecture-setup-v$version.exe"
+            $installer
+            "$installer.sha256"
+          }
+          gh release view $env:GITHUB_REF_NAME
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $env:GITHUB_REF_NAME --target main --title $env:GITHUB_REF_NAME --notes '包含 Win7 x86/x64 EXE 安装包及 SHA-256 校验文件。'
+            if ($LASTEXITCODE -ne 0) {
+              # 与其他平台并发发布时复用已创建的 Release。
+              gh release view $env:GITHUB_REF_NAME
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            }
+          }
+          gh release upload $env:GITHUB_REF_NAME @assets --clobber
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
